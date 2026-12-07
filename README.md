@@ -13,6 +13,11 @@ fields this decoder does not know. What is specific to PG&E, including its
 channel, where to find your meter's ID, and the age of its meters, is in
 [PGE-README.md](PGE-README.md).
 
+For other utilities, [utility-frequency-map.csv](utility-frequency-map.csv)
+lists channels that may be in use, by area, mostly taken from FCC licences.
+Only the PG&E row has been confirmed by receiving meters with this component;
+treat the rest as places to start looking.
+
 ## What you need
 
 - An ESP32 board with an SX1262/SX1268 or SX1276/SX1278 radio that covers your

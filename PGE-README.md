@@ -6,7 +6,9 @@ meters.
 
 ## Settings
 
-- **Channel:** 462.4125 MHz, so `frequency: 462412500` on the radio.
+- **Channel:** 462.4125 MHz, so `frequency: 462412500` on the radio. This was
+  found at one location; other parts of PG&E's territory may use other
+  channels. See [utility-frequency-map.csv](utility-frequency-map.csv).
 - **Reading:** residential gas meters count hundreds of cubic feet (CCF), as
   on the meter's dials, which is how the `reading` sensor is set up.
 - **Format:** both `legacy` and `fast` meters have been heard on the channel.

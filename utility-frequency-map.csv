@@ -1,0 +1,59 @@
+﻿Area,State,Frequencies (MHz),Utility,How sure of utility,Record type,Call sign,Class,Units,Radius (km),Notes,Source
+New York City,NY,457.9875,NYC DEP,Likely,Service-area licence,WQXI428,MO,"1,300,000",80,Licence names no utility. Unit count and area fit NYC DEP's citywide water system.,FCC ULS
+San Francisco,CA,"462.2875, 467.2875",SFPUC,Confirmed by address,Service-area licence,WQJE255,MO,"25,000",10,"Control point is 525 Golden Gate Ave, SFPUC headquarters.",FCC ULS
+Washington,DC,"451.3375, 456.3375",DC Water,Likely,Service-area licence,WPWH268,MO,,33,"Licence lists 3 frequencies; the third and the unit count were not captured.",FCC ULS
+Washington,DC,467.4375,DC Water,Likely,Service-area licence,WQJK998,MO,"25,000",32,Same centre point as WPWH268.,FCC ULS
+St. Louis,MO,"462.3875, 467.3875",Not identified,Not identified,Service-area licence,WQJE258,MO,"25,000",65,"Missouri American Water is a named STAR customer in St. Louis County, but Aclara is also based here.",FCC ULS
+Sacramento (south),CA,"451.1875, 456.1875",Not identified,Not identified,Service-area licence,WQIW887,MO,"25,000",25,"Centre 38.522 N, 121.458 W.",FCC ULS
+Sacramento (central),CA,467.2375,Not identified,Not identified,Service-area licence,WQJE254,MO,"25,000",10,"Centre 38.580 N, 121.507 W.",FCC ULS
+Folsom,CA,467.2125,Not identified,Not identified,Service-area licence,WQJI933,MO,"25,000",10,"Centre 38.678 N, 121.176 W.",FCC ULS
+Indio / Coachella Valley,CA,"462.2375, 467.2375",Not identified,Not identified,Service-area licence,WQJN957,MO,"2,500",80,,FCC ULS
+Long Island,NY,"462.4375, 467.4375",Not identified,Not identified,Service-area licence,WQJD433,MO,"25,000",80,"Centre 40.821 N, 72.792 W, in central Suffolk County.",FCC ULS
+Rome,NY,"462.4375, 467.4375",Not identified,Not identified,Service-area licence,WQJG803,MO,"25,000",10,,FCC ULS
+Englewood,NJ,467.4125,Not identified,Not identified,Service-area licence,WQJN958,MO,"25,000",10,,FCC ULS
+Lakewood,NJ,467.2125,Not identified,Not identified,Service-area licence,WQJN959,MO,"25,000",10,,FCC ULS
+Bayonne,NJ,"462.5125, 467.4625",Not identified,Not identified,Service-area licence,WQQN444,MO,"100,000",8,,FCC ULS
+North and central Florida (11 sites),FL,"462.2125, 467.2125",Not identified,Not identified,Service-area licence,WQFW322,MO,"50,000",80,"Sites include Harold, Fountain, Lamont, Macclenny, Chiefland and De Leon Springs. Units vary by site, up to 50,000.",FCC ULS
+Johns Island (Vero Beach),FL,467.4375,Not identified,Not identified,Service-area licence,WQIH529,FXOT,"25,000",10,"Control point is 1 Turtle Beach Road, Vero Beach.",FCC ULS
+Miramar,FL,467.4125,Not identified,Not identified,Service-area licence,WQJN845,MO,"25,000",10,,FCC ULS
+Hattiesburg,MS,467.4375,Not identified,Not identified,Service-area licence,WQJE253,MO,"25,000",80,,FCC ULS
+Sylacauga,AL,"462.4375, 467.4375",Not identified,Not identified,Service-area licence,WQKY200,MO,"30,000",40,,FCC ULS
+Monroe,LA,467.4375,Not identified,Not identified,Service-area licence,WQJT489,MO,"25,000",10,,FCC ULS
+San Antonio,TX,"462.4125, 467.4125",Not identified,Not identified,Service-area licence,WQJI932,MO,"25,000",50,,FCC ULS
+Robstown,TX,457.4125,Not identified,Not identified,Service-area licence,WQJA500,MO,"25,000",10,"West of Corpus Christi, a named STAR city, but the 10 km radius does not cover it.",FCC ULS
+Shenandoah (north of Houston),TX,467.4125,Not identified,Not identified,Service-area licence,WQJN890,MO,"25,000",10,,FCC ULS
+Topeka,KS,467.3875,Not identified,Not identified,Service-area licence,WQJN891,MO,"25,000",10,,FCC ULS
+Carmel,IN,467.4375,Not identified,Not identified,Service-area licence,WQJS410,MO,"25,000",15,,FCC ULS
+Florence,KY,467.2625,Not identified,Not identified,Service-area licence,WQJG804,MO,"25,000",80,,FCC ULS
+Hopkinsville,KY,"462.3375, 467.3375",Not identified,Not identified,Service-area licence,WQJJ830,MO,"50,000",10,,FCC ULS
+Columbia,TN,"462.2625, 467.2625",Not identified,Not identified,Service-area licence,WQJG805,MO,"25,000",8,,FCC ULS
+Statesville,NC,"462.2875, 467.2875",Not identified,Not identified,Service-area licence,WQJJ648,MO,"25,000",10,,FCC ULS
+Holland,MI,"457.7625, 462.4125, 467.4125",Not identified,Not identified,Service-area licence,WPXA214,MO,"6,000",13,,FCC ULS
+Bay City,MI,"462.2625, 467.2625",Not identified,Not identified,Service-area licence,WQJN844,MO,"25,000",10,,FCC ULS
+Cudahy (Milwaukee),WI,461.1625,Not identified,Not identified,Service-area licence,WPUX842,FXOT,"10,000",10,"Control point is 5050 S. Lake Dr, Cudahy.",FCC ULS
+Marshfield,WI,"462.4125, 467.4125",Not identified,Not identified,Service-area licence,WQJI934,MO,"25,000",10,,FCC ULS
+Woodland Park,CO,467.4125,Not identified,Not identified,Service-area licence,WQIL962,FXOT,"25,000",5,,FCC ULS
+Boise,ID,"462.4375, 467.4375",Not identified,Not identified,Service-area licence,WQIU260,FXO / FXOT,"25,000",10,"462.4375 is a fixed site at 2148 Eastman St; 467.4375 is the area channel.",FCC ULS
+Park City,UT,"462.2875, 467.2875",Not identified,Not identified,Service-area licence,WQJN847,MO,"25,000",10,,FCC ULS
+Las Vegas Valley,NV,"462.3875, 467.3875",Not identified,Not identified,Service-area licence,WQJN848,MO,"25,000",10,"Centre 36.259 N, 115.642 W, west of the city.",FCC ULS
+Page,AZ,"467.3375, 467.3875",Not identified,Not identified,Service-area licence,WQIY348,MO,"25,000",10,"467.3875 is licensed for 2,500 units.",FCC ULS
+Vancouver,WA,"462.2125, 467.2125",Not identified,Not identified,Service-area licence,WQJK999,MO,"25,000",10,,FCC ULS
+PG&E gas territory (Northern California),CA,462.4125,PG&E,Confirmed by reception,Received on air,,,,,"Heard at one location with an SDR and with SX1262 and SX1278 radios in December 2026: about 1,000 gas meters, in both the legacy and fast formats, one of them matched to the MTU ID printed on a PG&E meter. Other parts of the territory may use other channels. PG&E publishes only the band, 450 to 470; its licence was not looked up.",This project (PGE-README.md); PG&E help page
+SoCalGas territory,CA,"450 to 470, channel not found; 450 to 454 for FCC ID LLB9975 modules",SoCalGas,Published by utility,Band only,,,,,"A 2011 SoCalGas filing cites module FCC ID LLB9975, which is certified for 450 to 454 MHz only.","SoCalGas CPUC filing; fccid.io"
+Toronto,ON,"450 to 470, channel not found",Toronto Water,Published by utility,Band only,,,,,"Licensed by Industry Canada, so not in the FCC database.",City of Toronto
+Kansas City,MO,451.2625,Kansas City water,Reported,Scanner-database report,WPKW809,,"10,000",,"Listed as water data, 10,000 units at 2 W. Not checked against the licence and not confirmed as STAR.","RadioReference wiki, Jackson County (MO)"
+Not stated,,467.3625,Not stated,Reported,Hobbyist report,,,,,F1 frequency printed on the author's water MTU label (FCC ID LLB09010B1W).,GitHub: directionless/rtl_aclara
+Not stated,,452.8625,Not stated,Reported,Hobbyist report,,,,,"Water MTU, FCC ID LLB6327P, 1200 bps.",GitHub: merbanan/rtl_433 discussion #2476
+Nationwide,US,"462.7625, 462.7875, 462.8125",Aclara,Licensee,Nationwide itinerant licence,WQJV357,MOI,"25,000",,Purpose not stated on the licence.,FCC ULS
+Continental US,US,461.1125,Aclara,Licensee,Nationwide itinerant licence,WQQU319,MOI,"999,999",,Purpose not stated on the licence.,FCC ULS
+Continental US,US,"462.7625, 462.7875, and 466.0375 to 466.2875 in 25 kHz steps",Aclara,Licensee,Nationwide itinerant licence,WQXK442,MOI,"100,000",,13 frequencies in all.,FCC ULS
+"Itinerant, area listed as Other",US,"461.3625, 462.7875, 464.5625, 466.2875",Aclara,Licensee,Nationwide itinerant licence,WQTK810,MOI,"2,500",,,FCC ULS
+Continental US,US,Not captured,Aclara,Licensee,Nationwide itinerant licence,WQJX301,MO,"50,000",,"My parser read 470.0000, which may be the top of a band range.",FCC ULS
+Hazelwood / St. Louis (Aclara offices),MO,"451.3125, 456.3125, 462.3125, 464.3125, 467.3125, 469.3125",Aclara,Confirmed by address,Aclara facility licence,WQOW966,FXOT,"1,000",32,"Control point is 77 West Port Plaza, St. Louis.",FCC ULS
+Hazelwood / St. Louis (Aclara offices),MO,"452.1125, 452.1875, 452.2875, 456.3875, 456.4125, 456.4375, 456.4625, 456.4875, 456.5125, 456.5375, 456.5625",Aclara,Confirmed by address,Aclara facility licence,WQVQ625,MO,500,3,,FCC ULS
+Hazelwood / St. Louis (Aclara offices),MO,"457.0375, 457.0875, 457.8125, 457.9875, 467.1875, 467.2125, 467.2625, 467.4125",Aclara,Confirmed by address,Aclara facility licence,WQWK321,MO,"1,000",3,,FCC ULS
+Hazelwood / St. Louis (Aclara offices),MO,"456.2875, 456.7125, 456.7625, 457.4875, 457.6375, 457.6625",Aclara,Confirmed by address,Aclara facility licence,WQWU307,MO,"1,000",20,,FCC ULS
+Hazelwood / St. Louis (Aclara offices),MO,"456.2375, 456.3625, 456.5875, 456.6125, 456.6625, 456.6875, 457.1125, 457.1375, 457.1625, 457.2875, 457.6875, 457.7125, 457.7875, 457.8625, 462.1875, 462.2625, 462.2875, 462.3375, 462.3625, 462.4125",Aclara,Confirmed by address,Aclara facility licence,WSDY679,MO,500,3,"Licence lists 30 frequencies; 10 were not captured.",FCC ULS
+Solon (Aclara offices),OH,"456.4125, 456.4375, 456.4625, 456.4875, 456.5625, 456.5875, 456.6875, 457.0375, 457.0875, 457.1125, 457.1625, 457.6375, 457.6625, 457.7875, 457.8875, 457.9875, 462.1875, 462.2125, 462.2625, 462.3375",Aclara,Confirmed by address,Aclara facility licence,WSDS304,MO,500,3,"Licence lists 32 frequencies; 12 were not captured.",FCC ULS
+Somersworth,NH,"456.2375, 456.3875, 456.4125, 456.4625, 457.1125, 457.7625, 457.8625, 467.5125",Aclara,Likely,Aclara facility licence,WRDB732,MO,"1,000",10,Small radius and many channels suggest a test site.,FCC ULS
+Portsmouth,NH,"456.2375, 456.5375, 457.4125, 457.7625, 457.7875, 457.8625, 457.8875, 467.2375",Aclara,Likely,Aclara facility licence,WRYK372,MO,"1,000",3,"Control point is 30 New Hampshire Ave, Portsmouth.",FCC ULS
