@@ -17,10 +17,24 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: ruff
         run: |
-          uvx ruff@0.17.6 check components
-          uvx ruff@0.17.6 format --check components
+          uvx ruff@0.17.6 check components custom_components
+          uvx ruff@0.17.6 format --check components custom_components
       - name: clang-format
         run: uvx clang-format@23.1.5 --dry-run --Werror components/aclara_star/*.h components/aclara_star/*.cpp
+
+  # The Home Assistant integration in custom_components.
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: hassfest
+        uses: home-assistant/actions/hassfest@master
+      - name: HACS validation
+        uses: hacs/action@main
+        with:
+          category: integration
+          # The integration is not in home-assistant/brands.
+          ignore: brands
 
   build:
     runs-on: ubuntu-latest

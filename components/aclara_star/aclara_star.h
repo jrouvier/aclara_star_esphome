@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <memory>
+#include <string>
 #include <vector>
 
 #ifdef USE_SENSOR
@@ -72,6 +73,10 @@ class AclaraStar final : public Component, public RadioListener, public Parented
   void set_strongest_meter_text_sensor(text_sensor::TextSensor *s) { this->strongest_meter_text_sensor_ = s; }
 #endif
 
+  // Every message from the configured meter: its ID as sent, the start of the first clock hour (UTC epoch), and
+  // the register at the end of that hour and each one after it, comma-separated.
+  Trigger<uint32_t, uint32_t, std::string> *get_history_trigger() { return &this->history_trigger_; }
+  void set_has_history(bool has_history) { this->has_history_ = has_history; }
   Trigger<> *get_message_trigger() { return &this->message_trigger_; }  // every message with a valid CRC, any meter
 
   // For display lambdas.
@@ -117,6 +122,8 @@ class AclaraStar final : public Component, public RadioListener, public Parented
   void note_usage_(uint32_t id, const uint8_t *usage);
   void publish_neighborhood_();
 #endif
+  void fire_history_(uint32_t reading, const uint8_t *usage, int periods, uint32_t end, uint32_t period_s);
+  uint32_t now_epoch_();
   void save_();
 #ifdef USE_TIME
   void resolve_pending_time_();
@@ -138,6 +145,7 @@ class AclaraStar final : public Component, public RadioListener, public Parented
 #endif
   ESPPreferenceObject pref_;
   Trigger<> message_trigger_;
+  Trigger<uint32_t, uint32_t, std::string> history_trigger_;
 
   uint32_t meter_id_{0};
   uint32_t message_count_{0};  // RAM only, never written to flash
@@ -151,6 +159,7 @@ class AclaraStar final : public Component, public RadioListener, public Parented
   float last_rssi_{NAN};
   AclaraFormat format_{FORMAT_LEGACY};
   bool has_meter_id_{false};
+  bool has_history_{false};  // an on_history automation exists
   bool has_last_{false};
   bool last_has_reading_{false};
   bool has_reading_{false};

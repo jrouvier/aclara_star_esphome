@@ -28,3 +28,7 @@ aclara_star:
   format: legacy
   time_id: test_time
   meter_id: 1234567
+  on_history:
+    - logger.log:
+        format: "history of %lu from %lu: %s"
+        args: [(unsigned long) meter, (unsigned long) start, totals.c_str()]

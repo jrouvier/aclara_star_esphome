@@ -75,6 +75,16 @@ static constexpr uint32_t TIME_POLL_MS = 5000;
 static const char *const TIME_INTERVAL = "time";
 #endif
 
+// How long one usage value covers. A fast meter reads on the hour, every six hours. A legacy meter sends every
+// 5.80 hours and its history moves six places each time, so its "hours" are 58 minutes. The 5.80 hours was
+// determined from 189 PG&E gas meters: 5.74 to 5.85 hours over 736 intervals between their messages.
+static constexpr uint32_t FAST_PERIOD_S = 3600;
+static constexpr uint32_t LEGACY_PERIOD_S = 3480;
+// Clock hour boundaries in one history: eleven periods of at most an hour touch at most twelve.
+static constexpr size_t HISTORY_MAX_HOURS = 12;
+static_assert(LEGACY_USAGE_HOURS < HISTORY_MAX_HOURS && FAST_USAGE_HOURS < HISTORY_MAX_HOURS, "history too long");
+static_assert(LEGACY_PERIOD_S <= 3600 && FAST_PERIOD_S <= 3600, "a period is at most an hour");
+
 // Neighborhood consumption. A meter reports about every six hours, and the six newest
 // hourly values of a message are the ones its previous message did not have.
 static constexpr int NEIGHBOR_HOURS = 6;
@@ -343,6 +353,58 @@ void AclaraStar::on_packet(const std::vector<uint8_t> &packet, float rssi, float
   }
 }
 
+// The clock as UTC epoch seconds, or 0 if there is none or it is not set.
+uint32_t AclaraStar::now_epoch_() {
+#ifdef USE_TIME
+  if (this->time_ != nullptr) {
+    auto now = this->time_->now();
+    if (now.is_valid())
+      return now.timestamp;
+  }
+#endif
+  return 0;
+}
+
+// Days from 1970-01-01 to a date (Howard Hinnant's days_from_civil).
+static int32_t days_from_civil(int32_t y, uint32_t m, uint32_t d) {
+  y -= m <= 2;
+  const int32_t era = (y >= 0 ? y : y - 399) / 400;
+  const uint32_t yoe = y - era * 400;
+  const uint32_t doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+  const uint32_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + (int32_t) doe - 719468;
+}
+
+// Turns the configured meter's usage history into the register at each clock hour and hands it to on_history.
+// Does nothing when there is no on_history automation.
+// usage: `periods` values, newest first, each period_s seconds long; the newest ended at `end` (UTC epoch).
+// The register is known at the period edges and taken to rise evenly inside a period.
+void AclaraStar::fire_history_(uint32_t reading, const uint8_t *usage, int periods, uint32_t end, uint32_t period_s) {
+  static constexpr uint32_t HOUR = 3600;
+  if (!this->has_history_ || end == 0)
+    return;
+  const uint32_t oldest = end - periods * period_s;
+  const uint32_t first = (oldest + HOUR - 1) / HOUR * HOUR;  // first clock hour boundary inside the history
+  double hourly[HISTORY_MAX_HOURS];                          // newest first
+  size_t hours = 0;
+  int i = 0;                // the period that holds the boundary: it runs from end - (i + 1) periods to end - i periods
+  double at_end = reading;  // the register at the end of period i
+  for (uint32_t hour = end / HOUR * HOUR; hour >= first && hours < HISTORY_MAX_HOURS; hour -= HOUR) {
+    while (i < periods - 1 && hour < end - (i + 1) * period_s)
+      at_end -= usage[i++];
+    hourly[hours++] = at_end - usage[i] * (double) (end - i * period_s - hour) / period_s;
+  }
+  if (hours == 0)
+    return;
+  char totals[HISTORY_MAX_HOURS * 15];  // up to "4294967295.00" and a comma each
+  size_t pos = 0;
+  for (size_t h = hours; h-- > 0;)
+    pos = buf_append_printf(totals, sizeof(totals), pos, "%.2f%s", hourly[h], h ? "," : "");
+  ESP_LOGD(TAG, "History from epoch %" PRIu32 ", hourly: %s", first - HOUR, totals);
+  // The automation takes a std::string: the one allocation here, a few times a day.
+  this->history_trigger_.trigger(this->meter_id_, first - HOUR, std::string(totals, pos));
+}
+
 void AclaraStar::on_legacy_(const std::vector<uint8_t> &packet, float rssi) {
   LegacyMessage m;
   if (!decode_legacy(packet.data(), m)) {
@@ -361,6 +423,9 @@ void AclaraStar::on_legacy_(const std::vector<uint8_t> &packet, float rssi) {
   this->note_usage_(m.id, m.usage);
 #endif
   this->handle_message_(true, m.id, true, m.reading, m.battery, rssi);
+  // A legacy meter has no clock in its message. It sends when it takes the reading, so its history ends now.
+  if (this->is_mine_(m.id))
+    this->fire_history_(m.reading, m.usage, LEGACY_USAGE_HOURS, this->now_epoch_(), LEGACY_PERIOD_S);
 }
 
 void AclaraStar::on_fast_(const std::vector<uint8_t> &packet, float rssi) {
@@ -396,6 +461,11 @@ void AclaraStar::on_fast_(const std::vector<uint8_t> &packet, float rssi) {
     this->note_usage_(m.id, m.usage);
 #endif
   this->handle_message_(m.has_id, m.id, m.has_reading && m.port == 1, m.reading, m.battery, rssi);
+  // A fast meter stamps the hour of its reading and sends up to six hours later.
+  if (m.has_id && this->is_mine_(m.id) && m.has_reading && m.port == 1 && m.has_clock) {
+    const uint32_t end = days_from_civil(m.year, m.month, m.day) * 86400UL + m.hour * 3600UL;
+    this->fire_history_(m.reading, m.usage, FAST_USAGE_HOURS, end, FAST_PERIOD_S);
+  }
 }
 
 #ifdef USE_SENSOR

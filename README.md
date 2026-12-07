@@ -143,6 +143,10 @@ Complete configurations are in [`examples/`](examples).
   used for `last_seen`.
 - **on_message** (*Optional*): an automation run for every message with a
   valid CRC, from any meter.
+- **on_history** (*Optional*): an automation run for every message from your
+  own meter, with its usage history worked out to clock hours. Needs
+  `meter_id`, and `time_id` with the `legacy` format. See
+  [Backfilling hourly history](#backfilling-hourly-history).
 
 ### `sensor`
 
@@ -179,6 +183,15 @@ All are optional.
 and for the most recent message from any meter `has_last()`, `get_last_id()`,
 `last_has_reading()`, `get_last_reading()`, `get_last_rssi()` and
 `get_last_epoch()`.
+
+## Backfilling hourly history
+
+Every message carries the meter's last eleven usage values, so the hours
+before a message can be filled in afterwards, including hours when no message
+was heard. The component hands them over through `on_history`, and the Home
+Assistant integration in `custom_components/aclara_star` of this repository
+writes them into long-term statistics for the Energy dashboard.
+[BACKFILL.md](BACKFILL.md) has the setup and the details.
 
 ## Finding your meter
 

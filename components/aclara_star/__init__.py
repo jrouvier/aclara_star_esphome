@@ -33,6 +33,7 @@ DOMAIN = "aclara_star"
 CONF_ACLARA_STAR_ID = "aclara_star_id"
 CONF_METER_ID = "meter_id"
 CONF_ON_MESSAGE = "on_message"
+CONF_ON_HISTORY = "on_history"
 
 FORMAT_LEGACY = "legacy"
 FORMAT_FAST = "fast"
@@ -57,6 +58,20 @@ def _legacy_meter_id(config: ConfigType) -> ConfigType:
     return config
 
 
+def _history_needs(config: ConfigType) -> ConfigType:
+    if CONF_ON_HISTORY not in config:
+        return config
+    if CONF_METER_ID not in config:
+        raise cv.Invalid(f"'{CONF_ON_HISTORY}' needs a {CONF_METER_ID}")
+    # A legacy message carries no clock, so its hours are counted back from
+    # the time it arrived.
+    if config[CONF_FORMAT] == FORMAT_LEGACY and CONF_TIME_ID not in config:
+        raise cv.Invalid(
+            f"'{CONF_ON_HISTORY}' needs a {CONF_TIME_ID} with the legacy format"
+        )
+    return config
+
+
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
@@ -72,10 +87,18 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
             # Runs for every message with a valid CRC, from any meter.
             cv.Optional(CONF_ON_MESSAGE): automation.validate_automation(single=True),
+            # Runs for every message from the hub's own meter, with the meter's
+            # hourly history worked out to clock hours: `meter` (uint32_t, the
+            # meter's ID as it is sent), `start` (uint32_t, the UTC epoch second
+            # the first hour starts at) and `totals` (std::string, the register
+            # at the end of that hour and of each hour after it,
+            # comma-separated).
+            cv.Optional(CONF_ON_HISTORY): automation.validate_automation(single=True),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.has_exactly_one_key(CONF_SX126X_ID, CONF_SX127X_ID),
     _legacy_meter_id,
+    _history_needs,
 )
 
 
@@ -95,3 +118,10 @@ async def to_code(config: ConfigType) -> None:
         cg.add(var.set_time(await cg.get_variable(time_id)))
     if on_message := config.get(CONF_ON_MESSAGE):
         await automation.build_automation(var.get_message_trigger(), [], on_message)
+    if on_history := config.get(CONF_ON_HISTORY):
+        cg.add(var.set_has_history(True))
+        await automation.build_automation(
+            var.get_history_trigger(),
+            [(cg.uint32, "meter"), (cg.uint32, "start"), (cg.std_string, "totals")],
+            on_history,
+        )
