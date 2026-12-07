@@ -250,6 +250,10 @@ uvx clang-format --dry-run --Werror components/aclara_star/*.h components/aclara
 for f in tests/*-*.yaml tests/minimal.yaml; do esphome compile "$f"; done
 ```
 
+## License
+
+GNU General Public License v3.0. See [LICENSE](LICENSE).
+
 ## Legal
 
 Receiving these transmissions may be regulated where you live; check before
