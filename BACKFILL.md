@@ -62,7 +62,12 @@ Events from ESPHome devices need no extra permission in Home Assistant. The
 
 ## 2. Home Assistant: install the integration
 
-With [HACS](https://hacs.xyz/):
+With [HACS](https://hacs.xyz/), click this button. It opens the repository in
+the HACS of your own Home Assistant, ready to download:
+
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jrouvier&repository=aclara_star_esphome&category=integration)
+
+Or add it in HACS yourself:
 
 1. In HACS, open the menu and choose **Custom repositories**.
 2. Add `https://github.com/jrouvier/aclara_star_esphome` with the type
