@@ -1,0 +1,24 @@
+# Lint settings taken from ESPHome's own pyproject.toml, so the Python here is
+# checked the way it would be in the ESPHome repository.
+[tool.ruff]
+required-version = ">=0.5.0"
+target-version = "py312"
+
+[tool.ruff.lint]
+preview = true
+explicit-preview-rules = true
+select = [
+  "B", "BLE", "C4", "DTZ", "E", "EXE", "F", "FA", "FLY", "FURB", "G", "I", "ICN",
+  "ISC", "LOG", "NPY", "PERF", "PGH", "PIE", "PL", "PLW1514", "PTH", "PYI", "Q",
+  "RSE", "SIM", "SLOT", "RET", "T10", "UP", "W", "YTT",
+]
+ignore = [
+  "E501", "PLC0415", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917",
+  "PLW1641", "PLR2004", "PLW2901",
+]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+known-first-party = ["esphome"]
+combine-as-imports = true
+split-on-trailing-comma = false

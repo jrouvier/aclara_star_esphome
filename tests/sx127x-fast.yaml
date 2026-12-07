@@ -1,0 +1,26 @@
+packages:
+  common: !include common.yaml
+
+sx127x:
+  id: radio
+  cs_pin: GPIO18
+  rst_pin: GPIO23
+  dio0_pin: GPIO26
+  modulation: FSK
+  frequency: 462412500
+  bitrate: 7231
+  deviation: 2000
+  bandwidth: 15_6kHz
+  shaping: NONE
+  packet_mode: true
+  bitsync: true
+  sync_value: [0x55, 0xD2, 0xB4]
+  payload_length: 26
+  crc_enable: false
+  rx_start: true
+
+aclara_star:
+  sx127x_id: radio
+  format: fast
+  time_id: test_time
+  meter_id: 12345678

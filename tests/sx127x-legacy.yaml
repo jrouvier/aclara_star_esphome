@@ -1,0 +1,28 @@
+packages:
+  common: !include common.yaml
+
+sx127x:
+  id: radio
+  cs_pin: GPIO18
+  rst_pin: GPIO23
+  dio0_pin: GPIO26
+  modulation: FSK
+  frequency: 462412500
+  bitrate: 2400
+  deviation: 1150
+  bandwidth: 10_4kHz
+  shaping: NONE
+  packet_mode: true
+  bitsync: true
+  sync_value: [0xCC, 0xCC, 0xCC, 0xD2]
+  payload_length: 39
+  crc_enable: false
+  rx_start: true
+
+aclara_star:
+  sx127x_id: radio
+  format: legacy
+  time_id: test_time
+  meter_id: 34000001 # more than 24 bits: reduced to what a legacy meter sends
+  on_message:
+    - logger.log: Message

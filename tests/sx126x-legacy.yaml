@@ -1,0 +1,30 @@
+packages:
+  common: !include common.yaml
+
+sx126x:
+  id: radio
+  cs_pin: GPIO18
+  rst_pin: GPIO23
+  busy_pin: GPIO32
+  dio1_pin: GPIO33
+  hw_version: sx1262
+  rf_switch: true
+  tcxo_voltage: 1_8V
+  tcxo_delay: 5ms
+  modulation: FSK
+  frequency: 462412500
+  bitrate: 2400
+  deviation: 1150
+  bandwidth: 9_7kHz
+  shaping: NONE
+  preamble_detect: 1
+  sync_value: [0xCC, 0xCC, 0xCC, 0xD2]
+  payload_length: 39
+  crc_enable: false
+  rx_start: true
+
+aclara_star:
+  sx126x_id: radio
+  format: legacy
+  time_id: test_time
+  meter_id: 1234567

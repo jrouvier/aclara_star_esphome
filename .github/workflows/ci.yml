@@ -1,0 +1,37 @@
+---
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: ruff
+        run: |
+          uvx ruff@0.17.6 check components
+          uvx ruff@0.17.6 format --check components
+      - name: clang-format
+        run: uvx clang-format@23.1.5 --dry-run --Werror components/aclara_star/*.h components/aclara_star/*.cpp
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [minimal, sx126x-legacy, sx126x-fast, sx127x-legacy, sx127x-fast]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install esphome
+      - run: esphome compile tests/${{ matrix.config }}.yaml

@@ -1,0 +1,51 @@
+# The radio and aclara_star entries for an SX1262, as run on a LilyGo T-Beam
+# Supreme (ESP32-S3). This is not a complete configuration: add your board,
+# network, spi and time entries, and change the pins to match the board.
+#
+# On the T-Beam Supreme the radio is powered from the AXP2101's ALDO3 rail,
+# which has to be switched on by a PMU component that is not part of this
+# repository.
+
+external_components:
+  - source: github://jrouvier/aclara_star_esphome@main
+    components: [aclara_star]
+
+# LEGACY format. For FAST: bitrate 7231, deviation 2000, bandwidth 19_5kHz,
+# sync_value [0x55, 0xD2, 0xB4], payload_length 26.
+sx126x:
+  id: radio
+  cs_pin: GPIO10
+  rst_pin: GPIO5
+  busy_pin: GPIO4
+  dio1_pin: GPIO1
+  hw_version: sx1262
+  rf_switch: true # DIO2 drives the antenna switch
+  tcxo_voltage: 1_8V
+  tcxo_delay: 5ms
+  modulation: FSK
+  frequency: 462412500 # the channel your utility uses; this is PG&E's
+  bitrate: 2400
+  deviation: 1150
+  bandwidth: 9_7kHz
+  shaping: NONE
+  preamble_detect: 1 # 8 bits; the preamble is only 24 chips
+  sync_value: [0xCC, 0xCC, 0xCC, 0xD2]
+  payload_length: 39
+  crc_enable: false
+  rx_start: true
+
+aclara_star:
+  id: aclara
+  sx126x_id: radio
+  format: legacy
+  time_id: ha_time
+  meter_id: 12345678 # the MTU ID printed on the meter's radio module
+
+sensor:
+  - platform: aclara_star
+    reading:
+      name: Gas
+    rssi:
+      name: Gas Meter RSSI
+    last_seen:
+      name: Gas Meter Last Seen

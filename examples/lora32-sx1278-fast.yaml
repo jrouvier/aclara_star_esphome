@@ -1,0 +1,22 @@
+# Alternate firmware for the same LoRa32: listens for Aclara STAR FAST format
+# messages instead of LEGACY. Everything not set here comes from
+# lora32-sx1278.yaml.
+#
+# The radio hears one format at a time, so this build does not hear LEGACY
+# messages at all. On an SX127x it still needs LEGACY messages on the channel
+# to tune itself: see the README.
+
+substitutions:
+  aclara_format: fast # also selects the sync word 55 D2 B4 in lora32-sx1278.yaml
+
+packages:
+  base: !include lora32-sx1278.yaml
+
+# FAST format: 7231.5 bit/s NRZ, about +/-2 kHz deviation, sync 55 D2 B4,
+# messages of up to 26 bytes including the CRC.
+sx127x:
+  id: radio
+  bitrate: 7231 # the chip's divider gives 7231.6 bit/s
+  deviation: 2000
+  bandwidth: 15_6kHz # per side; the signal needs about 5.6 kHz
+  payload_length: 26

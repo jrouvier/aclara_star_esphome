@@ -1,0 +1,190 @@
+# LilyGo TTGO LoRa32 433 MHz (ESP32, SX1278, SSD1306 OLED) receiving
+# Aclara STAR LEGACY gas meter messages. Receive only: nothing here transmits.
+#
+# Pins are for the T3 V1.6.1 (also sold as V2.1-1.6), the board with the SD slot.
+# On a V1.0 board the OLED is on SDA GPIO4 / SCL GPIO15 with reset on GPIO16
+# (add reset_pin: GPIO16 to the display) and the radio reset is GPIO14.
+#
+# Needs wifi_ssid, wifi_password and ota_password in secrets.yaml.
+
+substitutions:
+  name: gas-meter
+  friendly_name: Gas Meter
+  # The MTU ID printed on the meter's radio module. LEGACY messages carry only
+  # its low 24 bits (the number modulo 16777216), which is how the log shows
+  # meters; the component makes that reduction itself.
+  meter_id: "12345678"
+  # The channel your utility uses, in Hz. 462.4125 MHz is PG&E's.
+  frequency: "462412500"
+  aclara_format: legacy # lora32-sx1278-fast.yaml sets this to fast
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+external_components:
+  - source: github://jrouvier/aclara_star_esphome@main
+    components: [aclara_star]
+
+esp32:
+  board: ttgo-lora32-v21
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG # the component logs every carrier and tuning step at this level
+
+api:
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+i2c:
+  # SSD1306 OLED (0x3C)
+  sda: GPIO21
+  scl: GPIO22
+  frequency: 400kHz
+
+spi:
+  clk_pin:
+    number: GPIO5 # a strapping pin, but that is where the board wires the radio
+    ignore_strapping_warning: true
+  mosi_pin: GPIO27
+  miso_pin: GPIO19
+
+# LEGACY format: 1200 bit/s differential Manchester, received as 2400 chips/s.
+# The chip matches the sync word as chips and returns the 312 chips after it.
+#
+# aclara_star takes over the receiver settings after this component has set up
+# the chip: fixed maximum gain, no AFC and no preamble trigger. So
+# preamble_detect and rx_floor have no effect in this configuration.
+#
+# The SX127x decodes only when tuned within a few hundred Hz of the meter, and a
+# board with a plain crystal (no TCXO) is further off than that. aclara_star
+# measures the error from LEGACY messages on the air, whichever format it is
+# decoding, adds it to `frequency` and keeps it in flash. A new board decodes
+# nothing until it has heard a few of them. The log shows each step as
+# "Tuning offset".
+#
+# bandwidth is per side on an SX127x. The signal needs about 2.4 kHz. 10_4kHz
+# leaves room for the crystal error of a board that has not tuned itself yet.
+# Once the log shows a settled "Tuning offset", 5_2kHz hears about 4 dB further
+# into the noise.
+sx127x:
+  id: radio
+  cs_pin: GPIO18
+  rst_pin: GPIO23
+  dio0_pin: GPIO26
+  modulation: FSK
+  frequency: ${frequency}
+  bitrate: 2400
+  deviation: 1150
+  bandwidth: 10_4kHz
+  shaping: NONE
+  packet_mode: true
+  bitsync: true
+  # Chosen here because a list in lora32-sx1278-fast.yaml would be appended to this one, not replace it.
+  sync_value: ${ [0x55, 0xD2, 0xB4] if aclara_format == 'fast' else [0xCC, 0xCC, 0xCC, 0xD2] }
+  payload_length: 39
+  crc_enable: false
+  rx_start: true
+
+# Decodes every message. The meter below feeds the per-meter sensors; all others are only logged.
+aclara_star:
+  id: aclara
+  sx127x_id: radio
+  format: ${aclara_format}
+  time_id: ha_time
+  meter_id: ${meter_id}
+  # Blink on every valid message, from any meter. Two toggles, so the LED ends
+  # up as it was set from Home Assistant.
+  on_message:
+    - light.toggle: led
+    - delay: 250ms
+    - light.toggle: led
+
+sensor:
+  - platform: aclara_star
+    reading:
+      name: Gas
+    rssi:
+      name: Gas Meter RSSI
+    battery: # raw value, thought to be battery voltage; scale unknown
+      name: Gas Meter Battery
+    last_seen:
+      name: Gas Meter Last Seen
+    message_count: # all meters, since boot; kept in RAM only
+      name: Aclara Messages
+    # Gas use of every meter heard, yours included: each counts in full for 6 hours
+    # after its message, then fades out over the next 6. Builds up again after a restart.
+    neighborhood_consumption:
+      name: Neighborhood Consumption
+
+text_sensor:
+  - platform: aclara_star
+    strongest_meter: # "<id> @ <rssi> dBm", strongest message since boot, any meter; RAM only
+      name: Strongest Meter
+
+# The green LED. The red and blue ones belong to the power circuit.
+output:
+  - platform: gpio
+    id: led_output
+    pin: GPIO25
+
+light:
+  - platform: binary
+    id: led
+    name: LED
+    output: led_output
+
+font:
+  - file: "gfonts://Roboto"
+    id: font_small
+    size: 11
+  - file: "gfonts://Roboto@500"
+    id: font_large
+    size: 22
+    glyphs: "0123456789-CF "
+
+display:
+  - platform: ssd1306_i2c
+    id: oled
+    model: SSD1306_128X64
+    address: 0x3C
+    update_interval: 5s
+    lambda: |-
+      // Row 1: the most recent message from any meter
+      if (!id(aclara).has_last()) {
+        it.print(0, 0, id(font_small), "no meter heard");
+      } else {
+        it.printf(0, 0, id(font_small), "%u", (unsigned) id(aclara).get_last_id());
+        if (!std::isnan(id(aclara).get_last_rssi())) {
+          it.printf(127, 0, id(font_small), TextAlign::TOP_RIGHT, "%.0f dBm", id(aclara).get_last_rssi());
+        }
+      }
+
+      // Row 2: last gas reading
+      if (id(aclara).has_reading()) {
+        it.printf(0, 20, id(font_large), "%u CCF", (unsigned) id(aclara).get_reading());
+      } else {
+        it.print(0, 20, id(font_large), "----- CCF");
+      }
+
+      // Row 3: when that reading arrived, and messages received since boot
+      uint32_t epoch = id(aclara).get_reading_epoch();
+      if (epoch != 0) {
+        it.print(0, 52, id(font_small), ESPTime::from_epoch_local(epoch).strftime("%m-%d %H:%M").c_str());
+      } else {
+        it.print(0, 52, id(font_small), id(aclara).has_reading() ? "time unknown" : "no reading");
+      }
+      it.printf(127, 52, id(font_small), TextAlign::TOP_RIGHT, "rx %u", (unsigned) id(aclara).get_message_count());

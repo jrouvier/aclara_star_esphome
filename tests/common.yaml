@@ -1,0 +1,50 @@
+# Shared by the test builds: an ESP32 with the component from this checkout
+# and every entity it offers. The including file adds the radio.
+esphome:
+  name: aclara-star-test
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+time:
+  - platform: sntp
+    id: test_time
+
+wifi:
+  ssid: test-network
+  password: test-password
+
+spi:
+  clk_pin: GPIO5
+  mosi_pin: GPIO27
+  miso_pin: GPIO19
+
+sensor:
+  - platform: aclara_star
+    reading:
+      name: Gas
+    rssi:
+      name: Gas Meter RSSI
+    battery:
+      name: Gas Meter Battery
+    last_seen:
+      name: Gas Meter Last Seen
+    message_count:
+      name: Aclara Messages
+    neighborhood_consumption:
+      name: Neighborhood Consumption
+
+text_sensor:
+  - platform: aclara_star
+    strongest_meter:
+      name: Strongest Meter

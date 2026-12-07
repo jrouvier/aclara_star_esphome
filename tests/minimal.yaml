@@ -1,0 +1,42 @@
+# The component alone: no meter_id, no clock, and no sensor or text_sensor
+# platform, so the build has none of those components in it.
+esphome:
+  name: aclara-star-minimal
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+spi:
+  clk_pin: GPIO5
+  mosi_pin: GPIO27
+  miso_pin: GPIO19
+
+sx127x:
+  id: radio
+  cs_pin: GPIO18
+  rst_pin: GPIO23
+  dio0_pin: GPIO26
+  modulation: FSK
+  frequency: 462412500
+  bitrate: 2400
+  deviation: 1150
+  bandwidth: 10_4kHz
+  shaping: NONE
+  packet_mode: true
+  bitsync: true
+  sync_value: [0xCC, 0xCC, 0xCC, 0xD2]
+  payload_length: 39
+  crc_enable: false
+  rx_start: true
+
+aclara_star:
+  sx127x_id: radio
