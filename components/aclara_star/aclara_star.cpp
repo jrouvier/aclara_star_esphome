@@ -6,6 +6,7 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
+#include "esphome/core/version.h"
 
 namespace esphome::aclara_star {
 
@@ -62,6 +63,10 @@ static void write_reg(Radio *radio, uint8_t reg, uint8_t value) {
   radio->write_byte(value);
   radio->disable();
 }
+#elif ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 12, 0)
+// From ESPHome 2026.12 the sx126x component gives other components no SPI access to the chip, and it has no
+// setting for boosted receive gain or for the image calibration band. So tune_radio_() can set neither.
+#define ACLARA_STAR_SX126X_AS_CONFIGURED
 #else
 // Not in sx126x_reg.h. The image calibration bounds are in 4 MHz steps: 0x72-0x75 is 456-468 MHz.
 static constexpr uint8_t SX_IMAGE_CAL_FREQ1 = 0x72;
@@ -257,6 +262,10 @@ void AclaraStar::loop() {
       this->track_tuning_();
   }
 }
+#elif defined(ACLARA_STAR_SX126X_AS_CONFIGURED)
+// The radio stays as the sx126x component configured it: its normal receive gain, and for 462.4125 MHz its image
+// calibration for 470-510 MHz.
+void AclaraStar::tune_radio_() {}
 #else
 // Two settings that the sx126x component does not offer:
 // image calibration for 456-468 MHz (for 462.4125 MHz it picks the 470-510 MHz
@@ -309,7 +318,12 @@ void AclaraStar::dump_config() {
                 "Aclara STAR (receive only):\n"
                 "  Format: %s\n"
                 "  Boosted Rx gain: %s",
-                this->format_ == FORMAT_FAST ? "FAST" : "LEGACY", YESNO(this->boosted_gain_));
+                this->format_ == FORMAT_FAST ? "FAST" : "LEGACY",
+#ifdef ACLARA_STAR_SX126X_AS_CONFIGURED
+                "NO (cannot be set with ESPHome 2026.12 or later)");
+#else
+                YESNO(this->boosted_gain_));
+#endif
 #endif
   if (this->has_meter_id_) {
     ESP_LOGCONFIG(TAG, "  Meter ID: %" PRIu32 "%s", this->meter_id_,

@@ -209,9 +209,16 @@ can be long gaps.
 
 ### SX126x
 
-The component adds two settings ESPHome's `sx126x` does not offer: boosted
-receive gain, and image calibration for 456-468 MHz. The calibration band is
-fixed, so on a channel outside it the image rejection will be poorer.
+With ESPHome before 2026.12, the component adds two settings ESPHome's
+`sx126x` does not offer: boosted receive gain, and image calibration for
+456-468 MHz. The calibration band is fixed, so on a channel outside it the
+image rejection will be poorer.
+
+From ESPHome 2026.12, `sx126x` no longer lets another component write to the
+chip, so both settings are left out. The radio then runs with its normal
+receive gain, which is less sensitive than boosted gain, and with ESPHome's
+own image calibration, which for 462.4125 MHz is the one for 470-510 MHz. The
+line `Boosted Rx gain` in the log at startup shows which you have.
 
 ### SX127x
 
