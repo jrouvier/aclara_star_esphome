@@ -16,6 +16,12 @@ replaced, so overlapping messages and several receivers are harmless.
 hour ever imported, so the series starts at zero and the first hour does not
 show the meter's whole lifetime as one hour's use.
 
+A register cannot go down. Hours that an event puts below the last hour
+recorded before it are raised to that hour's register, so a sender that places
+its history wrongly cannot write negative use. An event that lies wholly below
+that hour is written as it is, with a warning: one of the two is wrong, and
+raising it would hold the series at what may be the wrong value.
+
 Enable with a line `aclara_star:` in configuration.yaml.
 """
 
@@ -31,6 +37,7 @@ from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
     get_last_statistics,
+    statistics_during_period,
 )
 from homeassistant.const import UnitOfVolume
 from homeassistant.core import Event, HomeAssistant
@@ -43,6 +50,7 @@ _LOGGER = logging.getLogger(__name__)
 DOMAIN = "aclara_star"
 EVENT = "esphome.aclara_history"
 MAX_HOURS = 24  # a message holds about eleven
+LOOKBACK = timedelta(days=60)  # how far back to look for the hour before an event
 
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 
@@ -80,15 +88,26 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 bases[statistic_id] = first_total
         return bases[statistic_id]
 
+    def _register_before(statistic_id: str, first: datetime) -> float | None:
+        """Return the register of the last hour recorded before `first`."""
+        rows = statistics_during_period(
+            hass, first - LOOKBACK, first, {statistic_id}, "hour", None, {"state"}
+        ).get(statistic_id)
+        return rows[-1].get("state") if rows else None
+
     async def _handle(event: Event) -> None:
+        # One event at a time, so that each sees the rows of the one before it.
+        async with lock:
+            await _import(event)
+
+    async def _import(event: Event) -> None:
         try:
             meter, start, totals = _parse(event.data)
         except (KeyError, TypeError, ValueError) as err:
             _LOGGER.warning("Ignoring %s event: %s", EVENT, err)
             return
         statistic_id = f"{DOMAIN}:gas_{meter}"
-        async with lock:
-            base = await _base(statistic_id, totals[0])
+        base = await _base(statistic_id, totals[0])
         if totals[0] < base:
             _LOGGER.warning(
                 "Ignoring history for %s: it starts at %.2f, below the first "
@@ -99,6 +118,32 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
             return
         first = datetime.fromtimestamp(start, UTC)
+        recorder = get_instance(hass)
+        await recorder.async_block_till_done()  # rows of earlier events are queued
+        floor = await recorder.async_add_executor_job(
+            _register_before, statistic_id, first
+        )
+        if floor is not None and totals[-1] < floor:
+            # Raising these would hold the series at a value that may be the
+            # wrong one, for this event and every one after it.
+            _LOGGER.warning(
+                "%s: history from %s ends at %.2f, below the %.2f of the hour "
+                "before it; written as it is",
+                statistic_id,
+                first.isoformat(),
+                totals[-1],
+                floor,
+            )
+        elif floor is not None and totals[0] < floor:
+            _LOGGER.info(
+                "%s: history from %s starts at %.2f, below the %.2f of the hour "
+                "before it; raised to that",
+                statistic_id,
+                first.isoformat(),
+                totals[0],
+                floor,
+            )
+            totals = [max(total, floor) for total in totals]
         stats = [
             {
                 "start": first + timedelta(hours=n),
