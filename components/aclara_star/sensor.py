@@ -1,5 +1,6 @@
 import esphome.codegen as cg
 from esphome.components import sensor
+from esphome.components.sx127x import CONF_SX127X_ID
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_ID,
@@ -11,6 +12,7 @@ from esphome.const import (
     STATE_CLASS_MEASUREMENT,
     STATE_CLASS_TOTAL_INCREASING,
     UNIT_DECIBEL_MILLIWATT,
+    UNIT_HERTZ,
 )
 import esphome.final_validate as fv
 from esphome.types import ConfigType
@@ -25,6 +27,7 @@ CONF_RSSI = "rssi"
 CONF_MESSAGE_COUNT = "message_count"
 CONF_LAST_SEEN = "last_seen"
 CONF_NEIGHBORHOOD_CONSUMPTION = "neighborhood_consumption"
+CONF_TUNING_OFFSET = "tuning_offset"
 
 UNIT_CCF = "CCF"
 UNIT_CCF_PER_HOUR = "CCF/h"
@@ -33,6 +36,8 @@ UNIT_CCF_PER_HOUR = "CCF/h"
 METER_SENSORS = (CONF_READING, CONF_RSSI, CONF_BATTERY, CONF_LAST_SEEN)
 # These count every meter in earshot.
 ALL_METER_SENSORS = (CONF_MESSAGE_COUNT, CONF_NEIGHBORHOOD_CONSUMPTION)
+# These report the radio. Only an sx127x is tuned by this component.
+RADIO_SENSORS = (CONF_TUNING_OFFSET,)
 
 CONFIG_SCHEMA = cv.Schema(
     {
@@ -86,20 +91,38 @@ CONFIG_SCHEMA = cv.Schema(
             accuracy_decimals=2,
             state_class=STATE_CLASS_MEASUREMENT,
         ),
+        # How far from the configured frequency the radio is tuned now, the
+        # "Tuning offset" of the log: the board's frequency error as measured
+        # from the meters. sx127x only.
+        cv.Optional(CONF_TUNING_OFFSET): sensor.sensor_schema(
+            unit_of_measurement=UNIT_HERTZ,
+            icon="mdi:tune",
+            accuracy_decimals=0,
+            state_class=STATE_CLASS_MEASUREMENT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
     }
 )
 
 
 def _final_validate(config: ConfigType) -> ConfigType:
     hub = fv.full_config.get()[DOMAIN]
-    if hub[CONF_ID] != config[CONF_ACLARA_STAR_ID] or CONF_METER_ID in hub:
+    if hub[CONF_ID] != config[CONF_ACLARA_STAR_ID]:
         return config
-    for key in METER_SENSORS:
-        if key in config:
-            raise cv.Invalid(
-                f"'{key}' needs a {CONF_METER_ID} on the {DOMAIN} component",
-                path=[key],
-            )
+    if CONF_SX127X_ID not in hub:
+        for key in RADIO_SENSORS:
+            if key in config:
+                raise cv.Invalid(
+                    f"'{key}' needs an sx127x radio: an sx126x is not tuned by the {DOMAIN} component",
+                    path=[key],
+                )
+    if CONF_METER_ID not in hub:
+        for key in METER_SENSORS:
+            if key in config:
+                raise cv.Invalid(
+                    f"'{key}' needs a {CONF_METER_ID} on the {DOMAIN} component",
+                    path=[key],
+                )
     return config
 
 
@@ -108,7 +131,7 @@ FINAL_VALIDATE_SCHEMA = _final_validate
 
 async def to_code(config: ConfigType) -> None:
     hub = await cg.get_variable(config[CONF_ACLARA_STAR_ID])
-    for key in METER_SENSORS + ALL_METER_SENSORS:
+    for key in METER_SENSORS + ALL_METER_SENSORS + RADIO_SENSORS:
         if sensor_config := config.get(key):
             sens = await sensor.new_sensor(sensor_config)
             cg.add(getattr(hub, f"set_{key}_sensor")(sens))

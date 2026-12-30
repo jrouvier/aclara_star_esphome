@@ -34,6 +34,7 @@ CONF_ACLARA_STAR_ID = "aclara_star_id"
 CONF_METER_ID = "meter_id"
 CONF_ON_MESSAGE = "on_message"
 CONF_ON_HISTORY = "on_history"
+CONF_LOG_FREQUENCY_ERROR = "log_frequency_error"
 
 FORMAT_LEGACY = "legacy"
 FORMAT_FAST = "fast"
@@ -72,6 +73,17 @@ def _history_needs(config: ConfigType) -> ConfigType:
     return config
 
 
+def _frequency_error_log_needs(config: ConfigType) -> ConfigType:
+    if not config[CONF_LOG_FREQUENCY_ERROR]:
+        return config
+    if CONF_SX127X_ID not in config or config[CONF_FORMAT] != FORMAT_FAST:
+        raise cv.Invalid(
+            f"'{CONF_LOG_FREQUENCY_ERROR}' needs an sx127x radio and the fast format",
+            path=[CONF_LOG_FREQUENCY_ERROR],
+        )
+    return config
+
+
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
@@ -94,11 +106,18 @@ CONFIG_SCHEMA = cv.All(
             # at the end of that hour and of each hour after it,
             # comma-separated).
             cv.Optional(CONF_ON_HISTORY): automation.validate_automation(single=True),
+            # Experimental, sx127x and fast only: logs the chip's frequency
+            # error readings from every fast burst, split into those taken
+            # before the sync word and those after it, to find out whether the
+            # readings taken before the sync word are good enough to tune from.
+            # It changes nothing about the tuning.
+            cv.Optional(CONF_LOG_FREQUENCY_ERROR, default=False): cv.boolean,
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.has_exactly_one_key(CONF_SX126X_ID, CONF_SX127X_ID),
     _legacy_meter_id,
     _history_needs,
+    _frequency_error_log_needs,
 )
 
 
@@ -111,6 +130,9 @@ async def to_code(config: ConfigType) -> None:
         await cg.register_parented(var, sx127x_id)
     else:
         await cg.register_parented(var, config[CONF_SX126X_ID])
+    if config[CONF_LOG_FREQUENCY_ERROR]:
+        # Changes the class layout, so it has to be a define.
+        cg.add_define("ACLARA_STAR_FEI_LOG")
     cg.add(var.set_format(config[CONF_FORMAT]))
     if (meter_id := config.get(CONF_METER_ID)) is not None:
         cg.add(var.set_meter_id(meter_id))

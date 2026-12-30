@@ -68,6 +68,7 @@ class AclaraStar final : public Component, public RadioListener, public Parented
   void set_last_seen_sensor(sensor::Sensor *s) { this->last_seen_sensor_ = s; }
   void set_battery_sensor(sensor::Sensor *s) { this->battery_sensor_ = s; }
   void set_neighborhood_consumption_sensor(sensor::Sensor *s) { this->neighborhood_sensor_ = s; }
+  void set_tuning_offset_sensor(sensor::Sensor *s) { this->tuning_offset_sensor_ = s; }  // sx127x only
 #endif
 #ifdef USE_TEXT_SENSOR
   void set_strongest_meter_text_sensor(text_sensor::TextSensor *s) { this->strongest_meter_text_sensor_ = s; }
@@ -111,7 +112,13 @@ class AclaraStar final : public Component, public RadioListener, public Parented
   void tune_radio_();
 #ifdef USE_ACLARA_STAR_SX127X
   void apply_tuning_();
+  float radio_offset_(float tune_hz) const;
+  void save_tuning_();
   void track_tuning_();
+  void track_fast_tuning_();
+#endif
+#ifdef ACLARA_STAR_FEI_LOG
+  void fei_log_dump_();
 #endif
   void on_legacy_(const std::vector<uint8_t> &packet, float rssi);
   void on_fast_(const std::vector<uint8_t> &packet, float rssi);
@@ -137,6 +144,7 @@ class AclaraStar final : public Component, public RadioListener, public Parented
   sensor::Sensor *last_seen_sensor_{nullptr};
   sensor::Sensor *battery_sensor_{nullptr};
   sensor::Sensor *neighborhood_sensor_{nullptr};
+  sensor::Sensor *tuning_offset_sensor_{nullptr};
   std::unique_ptr<Neighbor[]> neighbors_;  // NEIGHBORS entries; only allocated when the sensor is configured
   float neighborhood_published_{NAN};
 #endif
@@ -170,17 +178,28 @@ class AclaraStar final : public Component, public RadioListener, public Parented
   float packet_rssi_{NAN};  // taken while the message is still on the air; NAN = not taken
   float floor_{NAN};        // slow average of the level while nothing is on the air
   float carrier_peak_{NAN};
-  float tune_hz_{0};          // measured crystal error, added to the configured frequency
+  float tune_hz_{0};          // measured crystal error on the LEGACY scale; see radio_offset_
   float tune_applied_hz_{0};  // what the chip is tuned with now
   uint32_t base_frf_{0};      // the configured frequency, as the chip's register value
   uint32_t carrier_start_{0};
   uint32_t carrier_last_{0};
   int16_t fei_[FEI_READINGS];  // frequency error readings from the current carrier, Hz
+  uint32_t tune_sync_ms_{0};   // when a carrier last had the sync word in it, or the start
+  int32_t tune_saved_hz_{0};   // what is in flash
+  uint16_t fei_before_{0};     // bit i: fei_[i] was read before the chip matched the sync word
   uint8_t fei_count_{0};
-  uint8_t tune_count_{0};  // carriers that have gone into tune_hz_, saturating
+  uint8_t tune_count_{0};     // carriers that have gone into tune_hz_, saturating
+  bool tune_by_sync_{false};  // FAST only: tuned from bursts with the sync word in them, and from nothing else
   bool carrier_{false};
   bool carrier_sync_{false};
   bool manual_rx_{false};
+#ifdef ACLARA_STAR_FEI_LOG
+  // For the frequency error log (log_frequency_error)
+  uint32_t fei_log_packet_ms_{0};  // when the newest packet came in
+  uint16_t fei_log_packet_ones_{0};
+  uint16_t fei_log_packet_bits_{0};   // 0: no packet since the last carrier in the log
+  uint8_t fei_log_ms_[FEI_READINGS];  // when fei_[i] was read, in ms after the carrier was first seen
+#endif
 #else
   bool boosted_gain_{false};
 #endif
