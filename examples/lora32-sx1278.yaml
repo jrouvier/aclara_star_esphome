@@ -129,6 +129,10 @@ sensor:
     # after its message, then fades out over the next 6. Builds up again after a restart.
     neighborhood_consumption:
       name: Neighborhood Consumption
+    # How far from the configured frequency the radio is tuned: the board's measured
+    # frequency error.
+    tuning_offset:
+      name: Tuning Offset
 
 text_sensor:
   - platform: aclara_star

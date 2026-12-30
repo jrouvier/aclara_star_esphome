@@ -26,3 +26,9 @@ aclara_star:
   meter_id: 34000001 # more than 24 bits: reduced to what a legacy meter sends
   on_message:
     - logger.log: Message
+
+# With the sensors of common.yaml. Only an sx127x has this one.
+sensor:
+  - platform: aclara_star
+    tuning_offset:
+      name: Tuning Offset

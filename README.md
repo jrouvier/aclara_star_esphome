@@ -176,6 +176,13 @@ All are optional.
   newest. A meter counts in full for 6 hours after it was heard and fades out
   over the next 6. Kept in RAM for up to 256 meters, so it builds up again
   over about 6 hours after a restart.
+- **tuning_offset**: how far from the configured frequency the radio is
+  tuned, in Hz: the board's frequency error as the component measured it (see
+  [SX127x](#sx127x)), the same figure as `Tuning offset` in the log. SX127x
+  only. It is published at start and each time the radio is retuned, which
+  takes a change of 100 Hz or more (61 Hz in a `fast` build that tunes from
+  `fast` messages). On one board a `fast` build shows a lower figure than a
+  `legacy` build, 600 Hz lower to start with, because that is where it tunes.
 
 ### `text_sensor`
 
@@ -234,14 +241,28 @@ component measures the board's frequency error from `legacy` messages on the
 air, adds it to `frequency`, and keeps it in flash. Consequences:
 
 - A new board decodes nothing until it has heard a few `legacy` messages. The
-  log shows each step as `Tuning offset` at `DEBUG` level.
-- A `fast` build tunes from `legacy` messages too. On a channel with no
-  `legacy` meters an SX127x board will not tune itself.
-- `fast` is tuned 600 Hz below the `legacy` figure. That gap was measured at
-  one site and may not hold elsewhere.
+  log shows each step as `Tuning offset` at `DEBUG` level, and the
+  `tuning_offset` sensor shows the figure in use.
+- A `fast` build starts the same way, from `legacy` messages, tuned 600 Hz
+  below the `legacy` figure. That gap was measured at one site and may not
+  hold elsewhere, and on a channel with no `legacy` meters a new SX127x board
+  will not get started.
+- Once a `fast` build has matched a sync word, it tunes from `fast` messages
+  only: each one in which the sync word matched moves the tuning 10 Hz toward
+  the frequency error read before the sync word. Nothing else on the channel
+  moves it, which matters next to a strong transmitter on a nearby frequency:
+  a `legacy` build takes every carrier as long as a `legacy` message for a
+  meter. If a `fast` build matches no sync word for a day, it goes back to
+  the way it started.
 
-At `DEBUG` level the component also logs every carrier it sees on the channel,
-decoded or not, which tells a deaf radio from a quiet channel.
+At `VERBOSE` level the component also logs every carrier it sees on the
+channel, decoded or not, which tells a deaf radio from a quiet channel.
+
+To see what a `fast` build tunes from, set `log_frequency_error: true` under
+`aclara_star:` (SX127x and `fast` only). It logs one `FEI log:` line at
+`DEBUG` level for each message in which the sync word matched, with the
+frequency error readings taken before the sync word and after it. It changes
+nothing about the tuning.
 
 ## On-air formats
 

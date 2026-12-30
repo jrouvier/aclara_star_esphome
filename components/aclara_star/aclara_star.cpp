@@ -41,13 +41,40 @@ static constexpr uint32_t TUNE_MAX_MS = 220;
 static constexpr int TUNE_MIN_READINGS = 5;
 static constexpr int32_t TUNE_LIMIT_HZ = 8000;  // more than this is not crystal error
 static constexpr int32_t TUNE_STEP_HZ = 100;    // retune only for a change this large
+static constexpr int32_t TUNE_SAVE_HZ = 100;    // write to flash only for a change this large
 static constexpr uint32_t TUNE_PREF = 0x7E0FF5E7;
 // At the one site where this was measured, FAST meters transmit below LEGACY
 // ones: an SDR put 35 FAST carriers at about -500 Hz and LEGACY ones at about
 // +150 Hz on its own scale, and one SX1278's AFC, tried on FAST messages,
 // settled 500 Hz below the LEGACY figure. The offset is measured from LEGACY
-// carriers, so FAST is tuned this much lower. Other sites may differ.
+// carriers, so FAST is tuned this much lower. Other sites may differ. A FAST build
+// only starts from this figure: once it has matched a sync word it tunes itself
+// from FAST bursts (see track_fast_tuning_), and what it keeps is its own tuning
+// plus this.
 static constexpr float FAST_BELOW_LEGACY_HZ = 600.0f;
+// A FAST burst is about 49 ms: about 5 ms of carrier at the centre frequency, 96
+// alternating bits (13.3 ms), the sync word 16 bits after them, then the data.
+// Up to the end of the sync word the bits are half ones and half zeros, so a
+// frequency error reading taken before the chip has matched the sync word is
+// unbiased. The data is mostly zeros, and readings taken in it are low. loop()
+// passes about every 16 ms, so about one reading per burst falls before the
+// sync word. A single reading can be far out (the edge of the carrier, a few
+// bits of the sync word), so each burst moves the tuning by a fixed small step
+// in the direction of its readings, whatever their size.
+static constexpr float FAST_TUNE_STEP_HZ = 10.0f;
+static constexpr int FAST_TUNE_DEAD_HZ = 50;  // a reading within this is on target; the chip reads in steps of 61 Hz
+// A reading further out than this is not of the burst that matched: the chip cannot match a sync word that far
+// off. It is the edge of the carrier, or a stronger transmitter on the next channel at the same moment.
+static constexpr int FAST_TUNE_FAR_HZ = 3000;
+static constexpr int32_t FAST_RETUNE_HZ = 61;  // retune for a change of one step of the chip
+// Without a sync word for this long, carriers that only look like LEGACY messages are used again
+static constexpr uint32_t FAST_TUNE_LOST_MS = 24UL * 60 * 60 * 1000;
+#ifdef ACLARA_STAR_FEI_LOG
+// The frequency error log (log_frequency_error) shows what track_fast_tuning_ works from, and the readings taken
+// in the data beside it.
+static constexpr float FEI_LOG_DEVIATION_HZ = 2000.0f;  // of a FAST meter, to work out what unbalanced data adds
+static constexpr uint32_t FEI_LOG_PACKET_MS = 300;      // a packet this recent belongs to the carrier that just ended
+#endif
 
 static uint8_t read_reg(Radio *radio, uint8_t reg) {
   radio->enable();
@@ -158,8 +185,12 @@ void AclaraStar::tune_radio_() {
   int32_t saved;
   if (this->tune_pref_.load(&saved) && std::abs(saved) <= TUNE_LIMIT_HZ) {
     this->tune_hz_ = saved;
+    this->tune_saved_hz_ = saved;
     this->tune_count_ = 255;  // already settled
+    // A board that has been tuned is close enough to match FAST sync words
+    this->tune_by_sync_ = this->format_ == FORMAT_FAST;
   }
+  this->tune_sync_ms_ = millis();
   this->base_frf_ = (read_reg(radio, SX_REG_FRF_MSB) << 16) | (read_reg(radio, SX_REG_FRF_MSB + 1) << 8) |
                     read_reg(radio, SX_REG_FRF_MSB + 2);
 
@@ -173,10 +204,17 @@ void AclaraStar::tune_radio_() {
   this->manual_rx_ = (read_reg(radio, SX_REG_RX_CONFIG) & SX_RX_CONFIG_MASK) == SX_RX_CONFIG_MANUAL;
 }
 
+// How far from the configured frequency the radio is tuned for a tuning figure. The figures are kept on the
+// LEGACY scale, in flash too, so that a board keeps its tuning when it changes format. What the log and the
+// sensor show is this: where the radio is.
+float AclaraStar::radio_offset_(float tune_hz) const {
+  return tune_hz - (this->format_ == FORMAT_FAST ? FAST_BELOW_LEGACY_HZ : 0.0f);
+}
+
 // Writes the configured frequency plus the tuning offset.
 void AclaraStar::apply_tuning_() {
   auto *radio = this->parent_;
-  const float hz = this->tune_hz_ - (this->format_ == FORMAT_FAST ? FAST_BELOW_LEGACY_HZ : 0.0f);
+  const float hz = this->radio_offset_(this->tune_hz_);
   const uint32_t frf = this->base_frf_ + (int32_t) lroundf(hz / SX_FSTEP_HZ);
   radio->set_mode_standby();
   write_reg(radio, SX_REG_FRF_MSB, frf >> 16);
@@ -184,12 +222,53 @@ void AclaraStar::apply_tuning_() {
   write_reg(radio, SX_REG_FRF_MSB + 2, frf);
   radio->set_mode_rx();
   this->tune_applied_hz_ = this->tune_hz_;
+#ifdef USE_SENSOR
+  if (this->tuning_offset_sensor_ != nullptr)
+    this->tuning_offset_sensor_->publish_state(lroundf(hz));
+#endif
+}
+
+// Keeps the tuning in use for the next start, unless what is in flash is close to it.
+void AclaraStar::save_tuning_() {
+  const auto save = (int32_t) lroundf(this->tune_applied_hz_);
+  if (std::abs(save - this->tune_saved_hz_) < TUNE_SAVE_HZ)
+    return;
+  this->tune_saved_hz_ = save;
+  this->tune_pref_.save(&save);
+}
+
+// FAST only. Called at the end of a carrier in which the chip matched the sync word: each reading taken before
+// the match votes for a step up or down, or for none if it is on target.
+void AclaraStar::track_fast_tuning_() {
+  int votes = 0;
+  for (uint8_t i = 0; i < this->fei_count_; i++) {
+    if ((this->fei_before_ & (1U << i)) == 0 || std::abs(this->fei_[i]) > FAST_TUNE_FAR_HZ)
+      continue;
+    if (this->fei_[i] > FAST_TUNE_DEAD_HZ) {
+      votes++;
+    } else if (this->fei_[i] < -FAST_TUNE_DEAD_HZ) {
+      votes--;
+    }
+  }
+  if (votes == 0)
+    return;
+  const float step = votes > 0 ? FAST_TUNE_STEP_HZ : -FAST_TUNE_STEP_HZ;
+  if (std::abs(this->tune_hz_ + step) > TUNE_LIMIT_HZ)
+    return;
+  this->tune_hz_ += step;
+  if (std::abs(this->tune_hz_ - this->tune_applied_hz_) < FAST_RETUNE_HZ)
+    return;
+  ESP_LOGD(TAG, "Tuning offset %+d Hz (was %+d), from FAST bursts", (int) this->radio_offset_(this->tune_hz_),
+           (int) this->radio_offset_(this->tune_applied_hz_));
+  this->apply_tuning_();
+  this->save_tuning_();
 }
 
 // Called at the end of a carrier that looks like a LEGACY message, with the
 // chip's frequency error readings from it. The first few carriers set the
 // offset quickly; after that each one nudges it, which follows the crystal as
-// it warms and ages without chasing the spread between meters.
+// it warms and ages without chasing the spread between meters. Anything that
+// is on the air for as long as a LEGACY message gets here, meter or not.
 void AclaraStar::track_tuning_() {
   // The first and last readings can include the edges of the carrier.
   int16_t *first = this->fei_ + 1;
@@ -204,11 +283,10 @@ void AclaraStar::track_tuning_() {
     this->tune_count_++;
   if (std::abs(this->tune_hz_ - this->tune_applied_hz_) < TUNE_STEP_HZ)
     return;
-  ESP_LOGD(TAG, "Tuning offset %+d Hz (was %+d; this carrier was %+d Hz off)", (int) this->tune_hz_,
-           (int) this->tune_applied_hz_, (int) error);
+  ESP_LOGD(TAG, "Tuning offset %+d Hz (was %+d; this carrier was %+d Hz off)",
+           (int) this->radio_offset_(this->tune_hz_), (int) this->radio_offset_(this->tune_applied_hz_), (int) error);
   this->apply_tuning_();
-  int32_t save = this->tune_applied_hz_;
-  this->tune_pref_.save(&save);
+  this->save_tuning_();
 }
 
 // Polls the chip for three things the sx127x component does not give:
@@ -239,6 +317,7 @@ void AclaraStar::loop() {
     this->carrier_start_ = now;
     this->carrier_peak_ = rssi;
     this->fei_count_ = 0;
+    this->fei_before_ = 0;
   }
   if (above) {
     this->carrier_last_ = now;
@@ -246,6 +325,15 @@ void AclaraStar::loop() {
     this->carrier_sync_ |= sync;
     if (this->fei_count_ < FEI_READINGS) {
       int16_t fei = (int16_t) ((read_reg(radio, SX_REG_FEI_MSB) << 8) | read_reg(radio, SX_REG_FEI_LSB));
+      // The flag is read after the reading: if it is still clear, the reading was taken before the sync word.
+      // Once it has been set in this carrier nothing counts as before it; the flag goes away with the packet.
+      const bool matched = read_reg(radio, SX_REG_IRQ_FLAGS1) & SX_IRQ1_SYNC_ADDRESS_MATCH;
+      if (!this->carrier_sync_ && !matched)
+        this->fei_before_ |= 1U << this->fei_count_;
+      this->carrier_sync_ |= matched;
+#ifdef ACLARA_STAR_FEI_LOG
+      this->fei_log_ms_[this->fei_count_] = std::min<uint32_t>(now - this->carrier_start_, 255);
+#endif
       this->fei_[this->fei_count_++] = (int16_t) (fei * SX_FSTEP_HZ);
     }
     if (now - this->carrier_start_ > CARRIER_MAX_MS) {
@@ -255,13 +343,69 @@ void AclaraStar::loop() {
     }
   } else if (now - this->carrier_last_ > CARRIER_GAP_MS) {
     const uint32_t ms = this->carrier_last_ - this->carrier_start_;
-    ESP_LOGD(TAG, "Carrier: %.1f dBm (floor %.1f), about %u ms, %s", this->carrier_peak_, this->floor_, (unsigned) ms,
+    // VERBOSE: next to a busy transmitter there is one of these every second or two
+    ESP_LOGV(TAG, "Carrier: %.1f dBm (floor %.1f), about %u ms, %s", this->carrier_peak_, this->floor_, (unsigned) ms,
              this->carrier_sync_ ? "sync matched" : "no sync");
     this->carrier_ = false;
+#ifdef ACLARA_STAR_FEI_LOG
+    this->fei_log_dump_();  // before the tuning can move
+#endif
+    if (this->format_ == FORMAT_FAST) {
+      // A FAST build that has matched a sync word tunes from such bursts only. Other carriers are not all
+      // meters: a strong transmitter on a nearby frequency looks the same, and would pull the tuning to itself.
+      if (this->carrier_sync_) {
+        this->tune_sync_ms_ = now;
+        if (!this->tune_by_sync_)
+          ESP_LOGD(TAG, "Sync word matched: tuning from FAST bursts from here on");
+        this->tune_by_sync_ = true;
+        this->track_fast_tuning_();
+        return;
+      }
+      if (this->tune_by_sync_ && now - this->tune_sync_ms_ > FAST_TUNE_LOST_MS) {
+        ESP_LOGW(TAG, "No sync word for a day: tuning from carriers as long as a LEGACY message again");
+        this->tune_by_sync_ = false;
+      }
+      if (this->tune_by_sync_)
+        return;
+    }
     if (ms >= TUNE_MIN_MS && ms <= TUNE_MAX_MS && this->fei_count_ >= TUNE_MIN_READINGS)
       this->track_tuning_();
   }
 }
+
+#ifdef ACLARA_STAR_FEI_LOG
+// Called when a carrier has ended. For one in which the chip matched the sync word, logs the readings taken
+// before the match and those after it as "<ms into the carrier>:<Hz>", and what the packet's balance of ones
+// and zeros adds to a reading taken in the data. All readings are against where the radio is tuned now.
+void AclaraStar::fei_log_dump_() {
+  if (!this->carrier_sync_)
+    return;
+  char before[160] = "none";
+  char after[160] = "none";
+  size_t before_used = 0, after_used = 0;
+  for (uint8_t i = 0; i < this->fei_count_; i++) {
+    if (this->fei_before_ & (1U << i)) {
+      before_used += snprintf(before + before_used, sizeof(before) - before_used, "%s%u:%+d", before_used ? " " : "",
+                              (unsigned) this->fei_log_ms_[i], (int) this->fei_[i]);
+      before_used = std::min(before_used, sizeof(before) - 1);
+    } else {
+      after_used += snprintf(after + after_used, sizeof(after) - after_used, "%s%u:%+d", after_used ? " " : "",
+                             (unsigned) this->fei_log_ms_[i], (int) this->fei_[i]);
+      after_used = std::min(after_used, sizeof(after) - 1);
+    }
+  }
+  const float tuned = this->radio_offset_(this->tune_applied_hz_);
+  if (this->fei_log_packet_bits_ != 0 && millis() - this->fei_log_packet_ms_ < FEI_LOG_PACKET_MS) {
+    const float ones = (float) this->fei_log_packet_ones_ / this->fei_log_packet_bits_;
+    ESP_LOGD(TAG, "FEI log: before sync %s; after %s; packet %u ones in %u bits, which adds %+d Hz; radio tuned %+d Hz",
+             before, after, (unsigned) this->fei_log_packet_ones_, (unsigned) this->fei_log_packet_bits_,
+             (int) lroundf(FEI_LOG_DEVIATION_HZ * (2.0f * ones - 1.0f)), (int) tuned);
+  } else {
+    ESP_LOGD(TAG, "FEI log: before sync %s; after %s; no packet; radio tuned %+d Hz", before, after, (int) tuned);
+  }
+  this->fei_log_packet_bits_ = 0;
+}
+#endif
 #elif defined(ACLARA_STAR_SX126X_AS_CONFIGURED)
 // The radio stays as the sx126x component configured it: its normal receive gain, and for 462.4125 MHz its image
 // calibration for 470-510 MHz.
@@ -310,9 +454,11 @@ void AclaraStar::dump_config() {
                 "Aclara STAR (receive only):\n"
                 "  Format: %s\n"
                 "  Fixed Rx gain, no AFC: %s\n"
-                "  Tuning offset: %+d Hz%s",
-                this->format_ == FORMAT_FAST ? "FAST" : "LEGACY", YESNO(this->manual_rx_), (int) this->tune_applied_hz_,
-                this->tune_count_ < 3 ? " (still being measured)" : "");
+                "  Tuning offset: %+d Hz%s%s",
+                this->format_ == FORMAT_FAST ? "FAST" : "LEGACY", YESNO(this->manual_rx_),
+                (int) this->radio_offset_(this->tune_applied_hz_),
+                this->tune_count_ < 3 ? " (still being measured)" : "",
+                this->tune_by_sync_ ? ", tuned from FAST bursts" : "");
 #else
   ESP_LOGCONFIG(TAG,
                 "Aclara STAR (receive only):\n"
@@ -324,6 +470,9 @@ void AclaraStar::dump_config() {
 #else
                 YESNO(this->boosted_gain_));
 #endif
+#endif
+#ifdef ACLARA_STAR_FEI_LOG
+  ESP_LOGCONFIG(TAG, "  Frequency error log: ON (experimental)");
 #endif
   if (this->has_meter_id_) {
     ESP_LOGCONFIG(TAG, "  Meter ID: %" PRIu32 "%s", this->meter_id_,
@@ -341,6 +490,7 @@ void AclaraStar::dump_config() {
   LOG_SENSOR("  ", "Message Count", this->message_count_sensor_);
   LOG_SENSOR("  ", "Last Seen", this->last_seen_sensor_);
   LOG_SENSOR("  ", "Neighborhood Consumption", this->neighborhood_sensor_);
+  LOG_SENSOR("  ", "Tuning Offset", this->tuning_offset_sensor_);
 #endif
 #ifdef USE_TEXT_SENSOR
   LOG_TEXT_SENSOR("  ", "Strongest Meter", this->strongest_meter_text_sensor_);
@@ -352,6 +502,15 @@ void AclaraStar::on_packet(const std::vector<uint8_t> &packet, float rssi, float
   rssi = this->packet_rssi_;  // NAN if loop() did not run during the message
   this->packet_rssi_ = NAN;
   this->carrier_sync_ = true;
+#endif
+#ifdef ACLARA_STAR_FEI_LOG
+  // How far from balanced the bits after the sync word were, CRC good or not
+  uint16_t ones = 0;
+  for (uint8_t byte : packet)
+    ones += __builtin_popcount(byte);
+  this->fei_log_packet_ones_ = ones;
+  this->fei_log_packet_bits_ = packet.size() * 8;
+  this->fei_log_packet_ms_ = millis();
 #endif
   const bool fast = this->format_ == FORMAT_FAST;
   const size_t want = fast ? FAST_BYTES : LEGACY_BYTES;
