@@ -144,6 +144,18 @@ totals: "100.00,100.50,101.00"
 - **History older than the first import is refused.** Events whose totals are
   below the first register ever imported are ignored, with a warning in the
   log.
+- **Use never goes negative.** A register cannot go down, so the integration
+  raises hours that an event puts below the last hour recorded before it. The
+  log has a line for each time, at level `info`. Only an event that lies
+  wholly below that hour is written as it is, with a warning, because then
+  the earlier hour may be the wrong one.
+- **A meter that stops keeping its history gets wrong hours.** One `legacy`
+  meter with a weak module was found to add only seven values to its history
+  in the 23.3 hours between two messages: five right after a message, then one
+  value holding everything used in the next 17.5 hours, then one more. Nothing
+  in the message says so, and the component places all eleven values as
+  58 minutes each. For such a meter the daily total is right and the hours are
+  not.
 - **Several receivers are fine.** Importing an hour again replaces it, so
   overlapping messages, or two boards hearing the same meter, do no harm.
 - **Units.** The values are written as CCF, which is what the PG&E residential
